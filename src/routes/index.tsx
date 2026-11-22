@@ -4,8 +4,14 @@ import { useMemo, useState } from "react";
 import {
   Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import { RefreshCw } from "lucide-react";
-import { getProspeccao, type Lead } from "@/lib/sheets.functions";
+import { RefreshCw, Pencil, Trash2, Plus } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import { getProspeccao, saveLead, deleteLead, type Lead } from "@/lib/sheets.functions";
+import { LeadEditor } from "@/components/LeadEditor";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 const prospQuery = queryOptions({
   queryKey: ["prospeccao"],
@@ -47,6 +53,11 @@ function Index() {
   const [tab, setTab] = useState<(typeof TABS)[number]>("Visão Geral");
   const [sdr, setSdr] = useState(""); const [mes, setMes] = useState(""); const [uf, setUf] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [editing, setEditing] = useState<Lead | null | undefined>(undefined);
+  const [toDelete, setToDelete] = useState<Lead | null>(null);
+  const [saving, setSaving] = useState(false);
+  const saveFn = useServerFn(saveLead);
+  const deleteFn = useServerFn(deleteLead);
   const all = data.leads;
   const leads = useMemo(() => all.filter((l) =>
     (!sdr || l["Consultor (SDR)"] === sdr) && (!mes || l["Mês de Entrada"] === mes) && (!uf || l["Região (UF)"] === uf)), [all, sdr, mes, uf]);
@@ -81,7 +92,27 @@ function Index() {
   })).filter((r) => r.Entradas || r.Fechados);
   const alertas = leads.filter((l) => ["Atenção", "Atrasado"].includes(l["Alerta de Follow-up"] ?? ""));
 
-  const refresh = async () => { setRefreshing(true); qc.setQueryData(prospQuery.queryKey, await getProspeccao()); setRefreshing(false); };
+  const refresh = async () => { setRefreshing(true); try { qc.setQueryData(prospQuery.queryKey, await getProspeccao()); } finally { setRefreshing(false); } };
+  const onSave = async (values: Record<string, string>) => {
+    setSaving(true);
+    try {
+      await saveFn({ data: { row: editing?._row ? Number(editing._row) : null, values } });
+      toast.success(editing ? "Lead atualizado na planilha" : "Lead adicionado à planilha");
+      setEditing(undefined);
+      await refresh();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar"); }
+    finally { setSaving(false); }
+  };
+  const onDelete = async () => {
+    if (!toDelete?._row) return;
+    const target = toDelete; setToDelete(null);
+    try {
+      await deleteFn({ data: { row: Number(target._row) } });
+      toast.success("Lead excluído da planilha");
+      if (editing) setEditing(undefined);
+      await refresh();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível excluir"); }
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -111,13 +142,17 @@ function Index() {
       <main className="relative z-10 mx-auto -mt-10 max-w-[1180px] space-y-6 px-5 pb-10">
         <nav className="panel-card flex gap-1 overflow-x-auto p-1.5">
           {TABS.map((t) => (
-            <button key={t} onClick={() => setTab(t)}
+            <button key={t} onClick={() => { setTab(t); setEditing(undefined); }}
               className={`whitespace-nowrap rounded-xl px-4 py-2.5 font-display text-sm font-bold transition ${tab === t ? "bg-grad text-primary-foreground shadow-md" : "text-muted-foreground hover:text-plum"}`}>
               {t}
             </button>
           ))}
         </nav>
 
+        {editing !== undefined ? (
+          <LeadEditor key={editing?._row ?? "novo"} lead={editing} listas={data.listas} saving={saving}
+            onSave={onSave} onCancel={() => setEditing(undefined)} onDelete={editing ? () => setToDelete(editing) : undefined} />
+        ) : (<>
         <section className="panel-card flex flex-wrap items-end gap-3 p-5">
           <Filter label="Consultor (SDR)" value={sdr} onChange={setSdr} options={uniq(all, "Consultor (SDR)")} />
           <Filter label="Mês de entrada" value={mes} onChange={setMes} options={MESES.filter((m) => all.some((l) => l["Mês de Entrada"] === m))} />
@@ -182,11 +217,12 @@ function Index() {
         )}
 
         {tab === "Leads" && (
-          <Card title={`Leads (${leads.length})`}>
+          <Card title={`Leads (${leads.length})`} action={
+            <button onClick={() => setEditing(null)} className="inline-flex items-center gap-1.5 rounded-xl bg-grad px-4 py-2.5 font-display text-sm font-bold text-primary-foreground shadow-md hover:opacity-90"><Plus className="h-4 w-4" />Novo Lead</button>}>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead><tr className="border-b text-left text-xs uppercase tracking-wide text-plum">
-                  {["Contato","Empresa","Segmento","UF","Etapa","Status","Orçamento","Próxima ação"].map((h) => <th key={h} className="px-3 py-2 font-bold">{h}</th>)}
+                  {["Contato","Empresa","Segmento","UF","Etapa","Status","Orçamento","Próxima ação","Ações"].map((h) => <th key={h} className="px-3 py-2 font-bold">{h}</th>)}
                 </tr></thead>
                 <tbody>
                   {leads.map((l, i) => (
@@ -199,6 +235,10 @@ function Index() {
                       <td className="px-3 py-2.5"><Status s={l["Job Fechado (Status)"] ?? ""} /></td>
                       <td className="px-3 py-2.5 whitespace-nowrap">{l["Valor do Orçamento (R$) — custo do evento"] || "—"}</td>
                       <td className="px-3 py-2.5 text-xs">{l["Próxima Ação (Data)"] && <b>{l["Próxima Ação (Data)"]} · </b>}{l["Próxima Ação (Descrição)"] || "—"}</td>
+                      <td className="px-3 py-2.5"><div className="flex gap-1.5">
+                        <button onClick={() => setEditing(l)} aria-label={`Editar ${l["Empresa"]}`} className="inline-flex items-center gap-1 rounded-lg border border-border bg-secondary px-2.5 py-1.5 text-xs font-bold text-plum hover:bg-secondary/70"><Pencil className="h-3.5 w-3.5" /><span className="hidden sm:inline">Editar</span></button>
+                        <button onClick={() => setToDelete(l)} aria-label={`Excluir ${l["Empresa"]}`} className="inline-flex items-center gap-1 rounded-lg border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-xs font-bold text-destructive hover:bg-destructive/15"><Trash2 className="h-3.5 w-3.5" /><span className="hidden sm:inline">Excluir</span></button>
+                      </div></td>
                     </tr>
                   ))}
                 </tbody>
@@ -219,12 +259,28 @@ function Index() {
                     </div>
                     <p className="mt-2 text-sm">{l["Próxima Ação (Descrição)"] || "Definir próxima ação"}</p>
                     <p className="mt-1 text-xs text-muted-foreground">{l["Dias desde o Último Contato"] || "?"} dias sem contato{l["Próxima Ação (Data)"] ? ` · próxima ação ${l["Próxima Ação (Data)"]}` : ""}</p>
+                    <button onClick={() => setEditing(l)} className="mt-3 rounded-lg bg-grad px-3 py-1.5 text-xs font-bold text-primary-foreground hover:opacity-90">Atualizar follow-up</button>
                   </div>
                 ))}
               </div>
             )}
           </Card>
         )}
+
+        </>)}
+
+        <AlertDialog open={!!toDelete} onOpenChange={(o) => !o && setToDelete(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle className="font-display text-plum-deep">Excluir este lead?</AlertDialogTitle>
+              <AlertDialogDescription>{toDelete?.["Empresa"]} · {toDelete?.["Nome do Contato (Decisor)"]} será removido da planilha. Essa ação não pode ser desfeita.</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+              <AlertDialogAction onClick={onDelete} className="bg-destructive text-primary-foreground hover:bg-destructive/90">Excluir</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         <div className="panel-card flex items-center justify-between px-5 py-4 text-sm text-muted-foreground">
           <span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-success" />Dados lidos da planilha · {new Date(data.updatedAt).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}</span>
@@ -257,10 +313,13 @@ function Kpi({ label, value, highlight }: { label: string; value: string | numbe
     </div>
   );
 }
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
+function Card({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
     <section className="panel-card p-5">
-      <h2 className="mb-4 flex items-center gap-2 text-base font-bold text-plum-deep"><span className="h-4 w-1.5 rounded-full bg-grad" />{title}</h2>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-base font-bold text-plum-deep"><span className="h-4 w-1.5 rounded-full bg-grad" />{title}</h2>
+        {action}
+      </div>
       {children}
     </section>
   );

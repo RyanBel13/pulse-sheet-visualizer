@@ -194,3 +194,9 @@
   background: var(--card); border-radius: 1.4rem; box-shadow: var(--shadow-card);
   border: 1px solid color-mix(in oklab, var(--border) 60%, transparent);
 }
+
+@layer components {
+  .field {
+    @apply h-11 w-full rounded-xl border border-input bg-secondary/40 px-3 text-sm text-foreground outline-none transition focus:border-magenta focus:ring-2 focus:ring-magenta/25;
+  }
+}
