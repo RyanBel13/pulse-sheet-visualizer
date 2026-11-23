@@ -6,8 +6,8 @@ export const HEADERS = [
   "Job Fechado (Status)","Etapa Atual","Último Contato (Data)","Motivo da Perda","Próxima Ação (Data)","Próxima Ação (Descrição)","Mês de Entrada","Mês de Fechamento","Dias desde o Último Contato","Alerta de Follow-up",
 ] as const;
 export const FORMULA_COLS = new Set([12, 14, 16, 29, 31, 36, 37, 38, 39]);
-export const EDITABLE = HEADERS.filter((_, i) => !FORMULA_COLS.has(i));
-export const DATE_FIELDS = new Set(HEADERS.filter((h) => h.includes("(Data)") || h === "Data de Entrada do Contato"));
+export const EDITABLE: string[] = HEADERS.filter((_, i) => !FORMULA_COLS.has(i));
+export const DATE_FIELDS: Set<string> = new Set<string>(HEADERS.filter((h) => h.includes("(Data)") || h === "Data de Entrada do Contato"));
 export const MONEY_FIELDS = new Set(["Valor do Orçamento (R$) — custo do evento", "Valor Fechado (R$)"]);
 export const colLetter = (i: number) => (i < 26 ? "" : String.fromCharCode(64 + Math.floor(i / 26))) + String.fromCharCode(65 + (i % 26));
 

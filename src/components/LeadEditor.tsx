@@ -43,7 +43,7 @@ const brl = (s: string) => { const n = Number(s) || 0; return "R$ " + String(Mat
 
 export function LeadEditor({ lead, listas, saving, onSave, onCancel, onDelete }: {
   lead: Lead | null; listas: Listas; saving: boolean;
-  onSave: (v: Record<string, string>) => void; onCancel: () => void; onDelete?: () => void;
+  onSave: (v: Record<string, string>) => void; onCancel: () => void; onDelete?: (() => void) | undefined;
 }) {
   const [v, setV] = useState(() => initial(lead));
   const set = (k: string, val: string) => setV((p) => ({ ...p, [k]: val }));
@@ -124,7 +124,7 @@ export function LeadEditor({ lead, listas, saving, onSave, onCancel, onDelete }:
   );
 }
 
-function Labeled({ label, hint, wide, children }: { label: string; hint?: string; wide?: boolean; children: ReactNode }) {
+function Labeled({ label, hint, wide, children }: { label: string; hint?: string | undefined; wide?: boolean; children: ReactNode }) {
   return (
     <label className={`flex flex-col gap-1.5 ${wide ? "sm:col-span-2 md:col-span-3" : ""}`}>
       <span className="font-display text-xs font-extrabold uppercase tracking-wide text-plum">{label}</span>

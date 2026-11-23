@@ -29,3 +29,4 @@ use the editor.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
 - Dashboard reads Google Sheets via server function (src/lib/sheets.functions.ts) through the connector gateway; keeps keys server-side.
+- Lead edits write only typed-in columns of the sheet (src/lib/lead-columns.ts); formula columns and rows are never written or deleted, because row 2 holds ARRAYFORMULAs.
